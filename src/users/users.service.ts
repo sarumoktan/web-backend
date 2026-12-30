@@ -1,43 +1,46 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
+// REPLACE src/users/users.service.ts
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import * as bcrypt from 'bcryptjs';
+import { Model } from 'mongoose';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
-
-import { InjectModel } from '@nestjs/mongoose';
 import { User, UserDocument } from './entities/user.entity.js';
-import { Model } from 'mongoose';
-import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class UsersService {
-  
   constructor(
-    @InjectModel(User.name) private readonly studentModel: Model<UserDocument>
-  ) { }
+    @InjectModel(User.name) private readonly studentModel: Model<UserDocument>,
+  ) {}
 
   async create(createUserDto: CreateUserDto) {
-    const existingEmail = await this.studentModel.findOne({ email: createUserDto.email });
-    if (existingEmail) throw new HttpException('Duplicate email', HttpStatus.FORBIDDEN);
-
-    const existingUsername = await this.studentModel
-      .findOne({ username: createUserDto.username });
-    if (existingUsername)
-      throw new BadRequestException("Username already exists");
-
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(createUserDto.password, salt);
-    const student = new this.studentModel({
-      ...createUserDto,
-      password: hashedPassword,
-      profilePicture: createUserDto.profilePicture || "default-profile.png",
+    // Two friendly checks, so the user learns which field is taken.
+    const existingEmail = await this.studentModel.findOne({
+      email: createUserDto.email,
     });
-    await student.save();
-    return student;
+    if (existingEmail) throw new BadRequestException('Email already exists');
+
+    const existingUsername = await this.studentModel.findOne({
+      username: createUserDto.username,
+    });
+    if (existingUsername) {
+      throw new BadRequestException('Username already exists');
+    }
+
+    // 10 = how much work one hash is. Slow on purpose, so guessing is slow too.
+    const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
+
+    return this.studentModel.create({
+      ...createUserDto,
+      password: hashedPassword, // must come after ...createUserDto
+    });
   }
 
   findAll() {
-    return `This action returns all users`;
+    return this.studentModel.find();
   }
 
+  // Still the generated placeholders. You finish them in a later lesson.
   findOne(id: number) {
     return `This action returns a #${id} user`;
   }
